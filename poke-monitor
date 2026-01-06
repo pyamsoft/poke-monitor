@@ -23,12 +23,44 @@
 #
 # https://wiki.archlinux.org/title/Xrandr_
 
-readonly VERSION="0.0.2"
+NAME="$(basename "$0")"
+readonly NAME
+readonly VERSION="0.0.3"
+
+##
+# Log
+#
+# Accepts arguments in the same format as printf
+# $1 message
+# $@ arguments
+##
+_log() {
+  _msg="$1"
+  shift
+
+  printf -- "[%s]: ${_msg}\n" "${NAME}" "$@"
+
+  unset _msg
+
+  return 0
+}
+
+##
+# Error Log
+#
+# Accepts arguments in the same format as printf
+# $1 message
+# $@ arguments
+##
+_elog() {
+  _log "$@" 1>&2 || return 1
+  return 0
+}
 
 _setup() {
   _uid="$(id -u)"
   if [ "${_uid}" -eq 0 ]; then
-    printf -- 'You must run this script as your normal user, not root!\n'
+    _elog 'You must run this script as your normal user, not root!'
     return 1
   fi
 
@@ -43,7 +75,7 @@ _setup() {
       /run/user/"${_uid}"/.mutter-Xwaylandauth*)
         # Found one
         XAUTHORITY="$f"
-        printf -- 'Use /run/user/%s/.mutter-Xwaylandauth Xauthority %s\n' "${_uid}" "${XAUTHORITY}"
+        _log 'Use /run/user/%s/.mutter-Xwaylandauth Xauthority %s' "${_uid}" "${XAUTHORITY}"
         ;;
       esac
     done
@@ -53,7 +85,7 @@ _setup() {
   if [ -z "${XAUTHORITY}" ]; then
     if [ -f "/run/user/${_uid}/gdm/Xauthority" ]; then
       XAUTHORITY="/run/user/${_uid}/gdm/Xauthority"
-      printf -- 'Use GDM Xauthority %s\n' "${XAUTHORITY}"
+      _log 'Use GDM Xauthority %s' "${XAUTHORITY}"
     fi
   fi
 
@@ -67,7 +99,7 @@ _setup() {
       /tmp/xauth_*)
         # Found one
         XAUTHORITY="$f"
-        printf -- 'Use /tmp Xauthority %s\n' "${XAUTHORITY}"
+        _log 'Use /tmp Xauthority %s' "${XAUTHORITY}"
         ;;
       esac
     done
@@ -77,16 +109,16 @@ _setup() {
   if [ -z "${XAUTHORITY}" ]; then
     if [ -f "${HOME}/.Xauthority" ]; then
       XAUTHORITY="${HOME}/.Xauthority"
-      printf -- 'Use User Xauthority %s\n' "${XAUTHORITY}"
+      _log 'Use User Xauthority %s' "${XAUTHORITY}"
     fi
   fi
 
   if [ -z "${XAUTHORITY}" ]; then
-    printf -- 'Could not find a valid Xauthority file to poke xrandr with\n'
+    _elog 'Could not find a valid Xauthority file to poke xrandr'
     return 1
   fi
 
-  printf -- 'Adopt XAUTH file: %s\n' "${XAUTHORITY}"
+  _log 'Adopt XAUTH file: %s' "${XAUTHORITY}"
   export XAUTHORITY
   return 0
 }
@@ -105,9 +137,9 @@ _xrandr_monitor() {
   if [ -z "${_monitors}" ]; then
     unset _monitors
 
-    printf -- 'Could not find any active monitors. Trying with generic poke.\n'
+    _log 'Could not find any active monitors. Trying with generic poke...'
     xrandr >/dev/null 2>&1 || {
-      printf -- 'Failed to poke-monitor with xrandr [default] action\n'
+      _elog 'Failed to poke-monitor with xrandr [default] action'
       return 1
     }
     return 0
@@ -116,7 +148,7 @@ _xrandr_monitor() {
   case "$1" in
   list)
     xrandr || {
-      printf -- 'Failed xrandr list\n'
+      _elog 'Failed xrandr list'
       return 1
     }
     return 0
@@ -124,9 +156,9 @@ _xrandr_monitor() {
   auto)
     _failed=0
     for _m in ${_monitors}; do
-      printf -- 'Attempt "auto" poke monitor: %s %s\n' "${_m}" "${DISPLAY}"
+      _log 'Attempt "auto" poke monitor: %s %s' "${_m}" "${DISPLAY}"
       xrandr --output "${_m}" --auto >/dev/null 2>&1 || {
-        printf -- 'Failed to "auto" poke monitor with xrandr: %s\n' "${_m}"
+        _elog 'Failed to "auto" poke monitor with xrandr: %s' "${_m}"
         _failed=1
       }
       unset _m
@@ -138,13 +170,13 @@ _xrandr_monitor() {
   reset)
     _failed=0
     for _m in ${_monitors}; do
-      printf -- 'Attempt "reset" poke monitor: %s %s\n' "${_m}" "${DISPLAY}"
+      _log 'Attempt "reset" poke monitor: %s %s' "${_m}" "${DISPLAY}"
       xrandr --output "${_m}" --off >/dev/null 2>&1 || {
-        printf -- 'Failed to "reset"[off] poke monitor with xrandr: %s\n' "${_m}"
+        _elog 'Failed to "reset"[off] poke monitor with xrandr: %s' "${_m}"
         _failed=1
       }
       xrandr --output "${_m}" --auto >/dev/null 2>&1 || {
-        printf -- 'Failed to "reset"[auto] poke monitor with xrandr: %s\n' "${_m}"
+        _elog 'Failed to "reset"[auto] poke monitor with xrandr: %s' "${_m}"
         _failed=1
       }
       unset _m
@@ -169,11 +201,11 @@ _poke() {
   # Attempt countdown
   _count=2
 
-  printf -- 'Attempting to poke monitor via xrandr: %s\n' "${DISPLAY}"
+  _log 'Attempting to poke monitor via xrandr: %s' "${DISPLAY}"
   while [ "${_count}" -gt 0 ]; do
-    printf -- 'Poke: %s...\n' "${_count}"
+    _log 'Poke: %s...' "${_count}"
     _xrandr_monitor "$1" || {
-      printf -- 'Failed to poke monitor with xrandr: %s\n' "${DISPLAY}"
+      _elog 'Failed to poke monitor with xrandr: %s' "${DISPLAY}"
 
       unset DISPLAY
       unset _display
@@ -192,49 +224,74 @@ _poke() {
     _count=$((_count - 1))
   done
 
-  printf -- 'Monitor has been poked: %s\n' "${DISPLAY}"
+  _log 'Monitor has been poked: %s' "${DISPLAY}"
 
   unset DISPLAY
   unset _display
   return 0
 }
 
+##
+# Print help
+##
+_print_usage() {
+  printf -- '%s\n' "$(
+    cat <<EOF
+${NAME} ${VERSION}
+
+usage: ${NAME} <action>
+
+where <action> is one of:
+
+auto                Use "xrandr" to apply --auto to all connected monitors
+reset               Use "xrandr" to reset all connected monitors: turn it --off and then --auto
+list                Use "xrandr" to list connected monitors
+
+"Poking" a monitor is helpful for certain DisplayPort connections, as this will "wake them up"
+when a machine resumes from suspend or the screen needs to turn back on.
+EOF
+  )"
+  return 0
+}
+
 main() {
   # We need xrandr
   if ! command -v xrandr >/dev/null; then
-    printf -- 'You must have "xrandr" installed.\n'
+    _elog 'You must have "xrandr" installed.'
     return 1
   fi
 
   # Validate command
   if [ -z "$1" ]; then
-    printf -- 'Failed to poke-monitor. Command must be one of "auto" "reset" "list"\n'
+    _elog 'Failed to poke-monitor. Missing command.'
+    _print_usage || return 1
     return 1
   fi
 
   case "$1" in
   auto | reset | list) ;;
   *)
-    printf -- 'Failed to poke-monitor. Command must be one of "auto" "reset" "list"\n'
+    _elog 'Failed to poke-monitor. Unrecognized command: %s' "$1"
+    _print_usage || return 1
     return 1
     ;;
   esac
 
   # Try poking common monitor DISPLAY connections
   _setup || {
-    printf -- 'Failed setup\n'
+    _elog 'Failed setup'
     return 1
   }
 
   for _mon in $(seq 0 7); do
     _poke ":${_mon}" "$1" && {
-      printf -- 'Poked monitor: %s [%s]\n' "${_mon}" "$1"
+      _log 'Poked monitor: %s [%s]' "${_mon}" "$1"
       return 0
     }
   done
 
   # Nothing worked
-  printf -- 'Failed all attempts to poke monitor :0 - :7 [%s]\n' "$1"
+  _elog 'Failed all attempts to poke monitor :0 - :7 [%s]' "$1"
   return 1
 }
 
