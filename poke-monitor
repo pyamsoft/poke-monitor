@@ -64,18 +64,21 @@ _setup() {
     return 1
   fi
 
+  # Use XDG_RUNTIME_DIR or fallback to /run/user
+  XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-"/run/user/${_uid}"}"
+
   # Make an assumption about our Xorg environment
   if [ -z "${XAUTHORITY}" ]; then
     # Gnome on Xwayland
-    for f in /run/user/"${_uid}"/.mutter-Xwaylandauth*; do
+    for f in "${XDG_RUNTIME_DIR}"/.mutter-Xwaylandauth*; do
       case "$f" in
-      /run/user/"${_uid}"/.mutter-Xwaylandauth\*)
+      "${XDG_RUNTIME_DIR}"/.mutter-Xwaylandauth\*)
         # Did not exist
         ;;
-      /run/user/"${_uid}"/.mutter-Xwaylandauth*)
+      "${XDG_RUNTIME_DIR}"/.mutter-Xwaylandauth*)
         # Found one
         XAUTHORITY="$f"
-        _log 'Use /run/user/%s/.mutter-Xwaylandauth Xauthority %s' "${_uid}" "${XAUTHORITY}"
+        _log 'Use %s/.mutter-Xwaylandauth Xauthority %s' "${XDG_RUNTIME_DIR}" "${XAUTHORITY}"
         ;;
       esac
     done
@@ -83,10 +86,26 @@ _setup() {
 
   # Gnome on Xorg
   if [ -z "${XAUTHORITY}" ]; then
-    if [ -f "/run/user/${_uid}/gdm/Xauthority" ]; then
-      XAUTHORITY="/run/user/${_uid}/gdm/Xauthority"
+    if [ -f "${XDG_RUNTIME_DIR}/gdm/Xauthority" ]; then
+      XAUTHORITY="${XDG_RUNTIME_DIR}/gdm/Xauthority"
       _log 'Use GDM Xauthority %s' "${XAUTHORITY}"
     fi
+  fi
+
+  # KDE (plasmalogin) on Xorg
+  if [ -z "${XAUTHORITY}" ]; then
+    for f in "${XDG_RUNTIME_DIR}"/xauth_*; do
+      case "$f" in
+      "${XDG_RUNTIME_DIR}"/xauth_\*)
+        # Did not exist
+        ;;
+      "${XDG_RUNTIME_DIR}"/xauth_*)
+        # Found one
+        XAUTHORITY="$f"
+        _log 'Use PlasmaLogin Xauthority %s' "${XAUTHORITY}"
+        ;;
+      esac
+    done
   fi
 
   # With SDDM, looks like its a random file like /tmp/xauth_*
@@ -99,7 +118,7 @@ _setup() {
       /tmp/xauth_*)
         # Found one
         XAUTHORITY="$f"
-        _log 'Use /tmp Xauthority %s' "${XAUTHORITY}"
+        _log 'Use SDDM Xauthority %s' "${XAUTHORITY}"
         ;;
       esac
     done
