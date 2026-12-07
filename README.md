@@ -2,6 +2,10 @@
 
 Poke connected DP and HDMI displays after suspend
 
+## DEPRECATED
+
+No longer useful or needed on modern Wayland systems.
+
 ## What
 
 On Linux, after suspend (sleep), some machines have trouble "waking up" a
